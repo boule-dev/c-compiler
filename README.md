@@ -12,4 +12,15 @@ An archive has, for one platform:
 | `ruby` | the C headers of [Ruby](https://www.ruby-lang.org) |
 | `licenses` | the licences of the parts. Those of Rilica and Ruby are in their directories |
 
-It needs glibc 2.38 or newer. The script `eng/build-c-compiler.sh` of Boule makes the archives, and Boule checks their SHA-256 checksums. A release is never changed.
+On Linux it needs glibc 2.38 or newer. The archives for macOS and Windows have a libLLVM of their own, and that for Windows also has clang.
+
+Boule checks the SHA-256 checksum of the archive. What is published here is never changed; archives for more platforms may be added to a release.
+
+## Making them
+
+1. The workflow [build](.github/workflows/build.yml) makes all archives with the scripts `eng/build-c-compiler.sh` and `eng/port-c-compiler.sh` of Boule and prints their checksums. It publishes nothing.
+2. The checksums go into `SUMS` in Boule's `c_compiler.rb`, in a pull request there.
+3. The workflow [publish](.github/workflows/publish.yml), started by hand, adds the archives that Boule names and that are not here yet. It takes the files that `build` has made, so they are the ones that were tested,
+   and stops if a checksum is another one.
+
+The archives for macOS and Windows are made from those for Linux of the same version, which therefore have to be published first.

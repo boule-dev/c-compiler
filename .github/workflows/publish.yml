@@ -1,0 +1,34 @@
+# Adds the archives that Boule names and that are missing here to the release of their version. What is published already is never changed.
+#
+# To publish new ones: run "build", put the checksums that it prints into SUMS of c_compiler.rb in Boule, and then run this.
+name: publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      boule:
+        description: Branch or commit of boule-dev/boule that has the checksums
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ./publish.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BOULE: ${{ inputs.boule }}

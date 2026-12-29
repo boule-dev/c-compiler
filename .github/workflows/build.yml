@@ -1,0 +1,87 @@
+# Makes the archives and publishes nothing. Each is kept for 90 days as an artifact of the run, with its checksum in the name, which is how publish.yml finds it.
+name: build
+
+on:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+    inputs:
+      boule:
+        description: Commit of boule-dev/boule whose scripts make the archives. Empty for the one in build.yml
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  BOULE: d116001d9c9226c01d4427691b8fc54bf3bc1782
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
+
+jobs:
+  # What gems are compiled with on Linux. The libraries of Ubuntu that go into it get newer, so its checksum is another one when they do.
+  linux:
+    name: linux ${{ matrix.machine }}
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.machine }}
+    container: ubuntu:24.04
+    timeout-minutes: 45
+    steps:
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends autoconf binutils bison ca-certificates clang curl gcc git libc6-dev libicu74 libz3-4 llvm make patchelf
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: boule-dev/boule
+          ref: ${{ inputs.boule || env.BOULE }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - run: eng/build-c-compiler.sh
+      - &name
+        id: archive
+        run: |
+          cd artifacts/c-compiler
+          file=$(ls c-compiler-*.tar.gz)
+          sum=$( (sha256sum "$file" 2>/dev/null || shasum -a 256 "$file") | cut -d' ' -f1)
+          echo "$sum  $file"
+          echo "\`$sum\` $file" >>"$GITHUB_STEP_SUMMARY"
+          echo "name=${file%.tar.gz}-$sum" >>"$GITHUB_OUTPUT"
+      # To see in the logs of two runs what is different
+      - &list
+        run: cd artifacts/c-compiler/files && find . -type f | LC_ALL=C sort | while read -r x; do (sha256sum "$x" 2>/dev/null || shasum -a 256 "$x"); done
+      - &keep
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.archive.outputs.name }}
+          path: artifacts/c-compiler/c-compiler-*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+
+  # Nearly everything in these comes from the archives for Linux that are published
+  others:
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { machine: macos-15, platform: osx-arm64, install: "command -v autoconf || brew install autoconf" }
+          - { machine: ubuntu-24.04, platform: win-x64, install: "command -v 7z || { sudo apt-get update && sudo apt-get install -y p7zip-full; }" }
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: boule-dev/boule
+          ref: ${{ inputs.boule || env.BOULE }}
+          persist-credentials: false
+      - run: ${{ matrix.install }}
+      - run: eng/port-c-compiler.sh ${{ matrix.platform }}
+      - *name
+      - *list
+      - *keep
