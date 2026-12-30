@@ -50,15 +50,18 @@ jobs:
           eng/build-prism.sh linux-musl-arm64; eng/build-rbs.sh linux-musl-arm64
           unset CC
           eng/build-prism.sh; eng/build-rbs.sh
+          dotnet build src/Boule.Cli -c Release | tee build.log
+          ! grep -E 'BOULEGEMS|BOULERILICA' build.log
           dotnet publish src/Boule.Cli -c Release -r linux-musl-arm64 --self-contained -o artifacts/dist-musl-arm64
           ls -l artifacts/dist-musl-arm64/Rilica.*
       - name: Alpine with the tools for the tests
+        id: image
         run: docker build -t kit kit
       - name: C API, as IL and as machine code
         run: docker run --rm --init -v "$PWD/boule:/boule" -v "$PWD/kit:/kit" kit sh /kit/run.sh capi
       - name: test/gems/run.py
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.image.outcome == 'success' }}
         run: docker run --rm --init -v "$PWD/boule:/boule" -v "$PWD/kit:/kit" kit sh /kit/run.sh suite
       - name: Gems from rubygems.org
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.image.outcome == 'success' }}
         run: docker run --rm --init -v "$PWD/boule:/boule" -v "$PWD/kit:/kit" kit sh /kit/run.sh gems
