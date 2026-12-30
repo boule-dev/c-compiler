@@ -12,7 +12,7 @@ An archive has, for one platform:
 | `ruby` | the C headers of [Ruby](https://www.ruby-lang.org) |
 | `licenses` | the licences of the parts. Those of Rilica and Ruby are in their directories |
 
-On Linux it needs glibc 2.38 or newer. The archives for macOS and Windows have a libLLVM of their own, and that for Windows also has clang.
+On Linux it needs glibc 2.38 or newer. The archives for macOS, Windows and Alpine Linux have a libLLVM of their own, and that for Windows also has clang.
 
 Boule checks the SHA-256 checksum of the archive. What is published here is never changed; archives for more platforms may be added to a release.
 
@@ -23,4 +23,4 @@ Boule checks the SHA-256 checksum of the archive. What is published here is neve
 3. The workflow [publish](.github/workflows/publish.yml), started by hand, adds the archives that Boule names and that are not here yet. It takes the files that `build` has made, so they are the ones that were tested,
    and stops if a checksum is another one.
 
-The archives for macOS and Windows are made from those for Linux of the same version, which therefore have to be published first.
+The archives for macOS, Windows and Alpine Linux are made from those for Linux of the same version, which therefore have to be published first.
