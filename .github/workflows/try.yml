@@ -1,0 +1,64 @@
+# Temporary: tests the archive for Alpine Linux on arm64 before it is published. Not for main
+name: try-alpine-arm64
+on:
+  push:
+    branches: ["claude/try-alpine-arm64-*"]
+permissions:
+  contents: read
+  actions: read
+env:
+  SUM: 834cdc60d4aa6cf3b98ca39a1a6511fdd492357cb1caf5f01ac139cdaf033bd5
+  FILE: c-compiler-1-aarch64-linux-musl
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
+jobs:
+  test:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: boule-dev/boule
+          ref: 7a6d4dac5b7d11e67203c38e768cb013f889f486
+          path: boule
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+      - name: The archive that would be published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          uname -a; getconf PAGESIZE
+          grep -F "\"aarch64-linux-musl\" => \"$SUM\"" boule/src/Boule.StandardLibrary/lib/boule/c_compiler.rb
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$FILE-$SUM" --jq '[.artifacts[]|select(.expired|not)][0].id')
+          mkdir -p kit/served kit/files
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" >a.zip
+          unzip -q a.zip "$FILE.tar.gz" -d kit/served
+          echo "$SUM  kit/served/$FILE.tar.gz" | sha256sum -c -
+          tar xzf "kit/served/$FILE.tar.gz" -C kit/files
+      - name: Build Boule for Alpine
+        working-directory: boule
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zig"
+          echo "ziglang==0.17.1" >"$RUNNER_TEMP/zig.txt"
+          "$RUNNER_TEMP/zig/bin/pip" -q install --only-binary :all: -r "$RUNNER_TEMP/zig.txt"
+          export CC="$RUNNER_TEMP/zig/bin/python -m ziglang cc -s -target aarch64-linux-musl -dynamic"
+          eng/build-prism.sh linux-musl-arm64; eng/build-rbs.sh linux-musl-arm64
+          unset CC
+          eng/build-prism.sh; eng/build-rbs.sh
+          dotnet publish src/Boule.Cli -c Release -r linux-musl-arm64 --self-contained -o artifacts/dist-musl-arm64
+          ls -l artifacts/dist-musl-arm64/Rilica.*
+      - name: Alpine with the tools for the tests
+        run: docker build -t kit kit
+      - name: C API, as IL and as machine code
+        run: docker run --rm --init -v "$PWD/boule:/boule" -v "$PWD/kit:/kit" kit sh /kit/run.sh capi
+      - name: test/gems/run.py
+        if: ${{ !cancelled() }}
+        run: docker run --rm --init -v "$PWD/boule:/boule" -v "$PWD/kit:/kit" kit sh /kit/run.sh suite
+      - name: Gems from rubygems.org
+        if: ${{ !cancelled() }}
+        run: docker run --rm --init -v "$PWD/boule:/boule" -v "$PWD/kit:/kit" kit sh /kit/run.sh gems
